@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Liz Decor – Chấm công</title>
+<style>
+:root{--bg:#F3EBDD;--card:#FFFBF2;--ink:#1F4E5F;--tx:#222;--mut:#6b6558;--ln:#d9cfbb;--ok:#4a7a3a;--bad:#b4541f;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#15201f;--card:#1d2b2b;--ink:#7fc1d6;--tx:#eee;--mut:#a9b5b3;--ln:#33474a;--ok:#8fcf7a;--bad:#f0976a}}
+*{box-sizing:border-box}html,body{height:auto}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.4 "Be Vietnam Pro",system-ui,sans-serif}
+header{display:flex;align-items:center;gap:8px;padding:8px 10px;background:var(--card);border-bottom:1px solid var(--ln);position:sticky;top:env(safe-area-inset-top,0px);z-index:5}
+header img,header svg{height:34px;max-width:120px}header .sp{flex:1}.logo{font-weight:700;color:var(--ink);letter-spacing:1px}
+main{padding:10px 10px 80px;max-width:1100px;margin:auto}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;overflow-x:auto;background:var(--card);border-top:1px solid var(--ln);padding-bottom:env(safe-area-inset-bottom,0px)}
+nav button{flex:1;min-width:76px;border:0;background:none;padding:10px 6px;color:var(--mut);font:inherit;font-size:12px}nav button.on{color:var(--ink);font-weight:700;border-top:2px solid var(--ink)}
+.card{background:var(--card);border:1px solid var(--ln);border-radius:8px;padding:10px;margin-bottom:10px}
+.sc{overflow-x:auto;background:var(--card);border:1px solid var(--ln);border-radius:8px;margin-bottom:10px}
+table{border-collapse:collapse;width:100%;min-width:520px}th,td{padding:6px;border-bottom:1px solid var(--ln);text-align:left;vertical-align:middle;white-space:nowrap}
+th{font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:var(--mut)}td small{color:var(--mut)}
+input,select,button.b{font:inherit;padding:6px 8px;border:1px solid var(--ln);border-radius:6px;background:var(--bg);color:var(--tx);max-width:100%}
+td input{width:100px}td select{min-width:64px}
+button.b{background:var(--ink);color:var(--bg);border:0;cursor:pointer}button.g{background:none;color:var(--bad);border:1px solid var(--bad)}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px}h3{margin:4px 0 8px;color:var(--ink)}
+.pos{color:var(--ok)}.neg{color:var(--bad)}.tot td{font-weight:700;background:var(--bg)}
+#t{position:fixed;left:50%;bottom:70px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:20px;display:none;z-index:9}
+.c{max-width:340px;margin:40px auto}.c input{width:100%;margin-bottom:8px}
+</style></head><body>
+<div id="app"></div><div id="t"></div>
+<script>
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=n=>Math.round(n).toLocaleString('vi-VN'),uid=()=>Math.random().toString(36).slice(2,9),pad=n=>String(n).padStart(2,'0');
+const ds=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const pd=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const add=(s,n)=>{const d=pd(s);d.setDate(d.getDate()+n);return ds(d)};
+const mon=s=>add(s,-((pd(s).getDay()+6)%7));
+const fd=s=>s.slice(8)+'/'+s.slice(5,7);
+const DN=['T2','T3','T4','T5','T6','T7','CN'],today=ds(new Date()),curWk=mon(today);
+let S={users:[],emps:[],att:{},adj:{},paid:{},led:[],fin:[],logo:''},me=null,tab='att',wk=curWk,ready=false,dbDoc=null,dl=null,pend='',st,err='';
+try{const c=localStorage.getItem('cw_s');if(c)S=Object.assign(S,JSON.parse(c))}catch(e){}
+const isAdm=()=>me&&me.role==='admin',canEd=()=>me&&me.role!=='viewer';
+function toast(m){const t=document.getElementById('t');t.textContent=m;t.style.display='block';setTimeout(()=>t.style.display='none',2500)}
+async function hash(p){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('lizdecor:'+p));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
+async function save(){const j=JSON.stringify(S);try{localStorage.setItem('cw_s',j)}catch(e){}if(dbDoc)try{await dbDoc.set({j})}catch(e){toast('Lưu online lỗi – dữ liệu còn trên máy này')}}
+function commit(f){f();render();clearTimeout(st);st=setTimeout(save,400)}
+/* ---- tính lương ---- */
+function calc(e,upto){const out={};let ds_=[];for(const k in S.att)if(k.startsWith(e.id+'|'))ds_.push(k.split('|')[1]);for(const k in S.adj)if(k.startsWith(e.id+'|'))ds_.push(k.split('|')[1]);S.led.forEach(l=>l.emp===e.id&&ds_.push(l.date));if(!ds_.length)return out;
+let carry=0,n=0;for(let w=mon(ds_.sort()[0]);w<=upto&&n<300;w=add(w,7),n++){let work=0;for(let i=0;i<7;i++)work+=S.att[e.id+'|'+add(w,i)]||0;
+let man=0,ung=0;S.led.forEach(l=>{if(l.emp!==e.id||l.date<w||l.date>add(w,6))return;if(l.type==='no')man+=l.amt;else if(l.type==='ung')ung+=l.amt;else ung-=l.amt});
+const gross=work*(+e.wage||0),sur=+(S.adj[e.id+'|'+w]||0),debt=carry+man,net=gross+sur+debt-ung,paid=!!S.paid[e.id+'|'+w];
+out[w]={work,gross,sur,debt,ung,net,paid};carry=paid?0:net}return out}
+const row=(e,w)=>calc(e,w)[w]||{work:0,gross:0,sur:0,debt:0,ung:0,net:0,paid:false};
+/* ---- hành động ---- */
+const A={
+att(k,v){if(!canEd())return;commit(()=>{v?S.att[k]=+v:delete S.att[k]})},
+sur(id,v){commit(()=>{S.adj[id+'|'+wk]=+v||0})},
+paid(id,v){commit(()=>{v?S.paid[id+'|'+wk]=1:delete S.paid[id+'|'+wk]})},
+wk(n){wk=n===0?curWk:add(wk,7*n);render()},tab(t){tab=t;pend='';render()},
+emp(id,f,v){commit(()=>{const e=S.emps.find(x=>x.id===id);e[f]=f==='wage'?+v||0:v})},
+addEmp(){const g=i=>document.getElementById(i).value.trim();if(!g('en'))return toast('Nhập tên nhân viên');commit(()=>S.emps.push({id:uid(),code:g('ec')||'NV'+(S.emps.length+1),name:g('en'),role:g('er'),wage:+g('ew')||0}))},
+del(kind,id){if(pend!==kind+id){pend=kind+id;return render()}pend='';commit(()=>{if(kind==='emp'){S.emps=S.emps.filter(e=>e.id!==id);for(const k in S.att)if(k.startsWith(id+'|'))delete S.att[k];S.led=S.led.filter(l=>l.emp!==id)}
+else if(kind==='led')S.led=S.led.filter(l=>l.id!==id);else if(kind==='fin')S.fin=S.fin.filter(l=>l.id!==id);else if(kind==='usr')S.users=S.users.filter(u=>u.id!==id)})},
+addLed(){const g=i=>document.getElementById(i).value,a=+g('la');if(!g('le')||!a)return toast('Chọn nhân viên và nhập số tiền');commit(()=>S.led.unshift({id:uid(),emp:g('le'),date:g('ld')||today,type:g('lt'),amt:a,note:g('ln')}))},
+addFin(){const g=i=>document.getElementById(i).value,a=+g('fa');if(!a)return toast('Nhập số tiền');commit(()=>S.fin.unshift({id:uid(),date:g('fd')||today,type:g('ft'),grp:g('fg'),desc:g('fx'),amt:a,note:g('fn')}))},
+async login(){const u=document.getElementById('lu').value.trim().toLowerCase(),h=await hash(document.getElementById('lp').value);const x=S.users.find(y=>y.u.toLowerCase()===u&&y.h===h);if(!x){err='Sai tên đăng nhập hoặc mật khẩu';return render()}err='';me=x;try{localStorage.setItem('cw_me',x.id)}catch(e){}render()},
+async setup(){const u=document.getElementById('lu').value.trim(),p=document.getElementById('lp').value;if(!u||p.length<4){err='Mật khẩu tối thiểu 4 ký tự';return render()}const h=await hash(p);err='';commit(()=>{me={id:uid(),u,h,role:'admin'};S.users.push(me)});try{localStorage.setItem('cw_me',me.id)}catch(e){}},
+out(){me=null;try{localStorage.removeItem('cw_me')}catch(e){}render()},
+async uname(id,v){v=v.trim();if(!v||S.users.some(u=>u.id!==id&&u.u.toLowerCase()===v.toLowerCase()))return toast('Tên trống hoặc đã tồn tại'),render();commit(()=>{S.users.find(u=>u.id===id).u=v})},
+async pw(id,v){if(!v)return;if(v.length<4)return toast('Tối thiểu 4 ký tự');const h=await hash(v);commit(()=>{S.users.find(u=>u.id===id).h=h});toast('Đã đổi mật khẩu')},
+urole(id,v){commit(()=>{S.users.find(u=>u.id===id).role=v})},
+async addUsr(){const u=document.getElementById('nu').value.trim(),p=document.getElementById('np').value;if(!u||p.length<4||S.users.some(x=>x.u.toLowerCase()===u.toLowerCase()))return toast('Tên trống/đã có hoặc mật khẩu <4 ký tự');const h=await hash(p),r=document.getElementById('nr').value;commit(()=>S.users.push({id:uid(),u,h,role:r}))},
+logo(inp){const f=inp.files[0];if(!f)return;const im=new Image();im.onload=()=>{const k=Math.min(1,200/im.width),c=document.createElement('canvas');c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);commit(()=>S.logo=c.toDataURL('image/png'))};im.src=URL.createObjectURL(f)},
+async xls(){const t=document.getElementById('st');const h='<html><head><meta charset="utf-8"></head><body><h3>Liz Decor – Lương tuần '+fd(wk)+' - '+fd(add(wk,6))+'</h3>'+t.outerHTML.replace(/<input[^>]*value="([^"]*)"[^>]*>/g,'$1').replace(/<input[^>]*checked[^>]*>/g,'Đã chi').replace(/<input[^>]*>/g,'Chưa chi')+'</body></html>';const blob=new Blob(['\ufeff'+h],{type:'application/vnd.ms-excel'}),name='luong-tuan-'+wk+'.xls';try{if(dl)await dl.save({filename:name,data:blob});else{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove()}}catch(e){toast('Không tải được: '+(e.code||e.message))}}
+};
+/* ---- giao diện ---- */
+const ro=()=>canEd()?'':' disabled';
+const weekNav=()=>`<div class="row"><button class="b" onclick="A.wk(-1)">‹</button><b>${fd(wk)} – ${fd(add(wk,6))}</b><button class="b" onclick="A.wk(1)">›</button><button class="b" onclick="A.wk(0)">Tuần này</button></div>`;
+function vAtt(){let h=weekNav()+'<div class="sc"><table><tr><th>Nhân viên</th>'+DN.map((d,i)=>`<th>${d}<br>${fd(add(wk,i))}</th>`).join('')+'<th>Tổng</th></tr>';
+S.emps.forEach(e=>{let t=0;h+=`<tr><td><b>${esc(e.name)}</b><br><small>${esc(e.code)}</small></td>`;for(let i=0;i<7;i++){const k=e.id+'|'+add(wk,i),v=S.att[k]||0;t+=v;h+=`<td><select${ro()} onchange="A.att('${k}',this.value)">`+[['','–'],['0.5','Buổi'],['1','Ngày'],['1.5','TC']].map(o=>`<option value="${o[0]}"${(v?String(v):'')===o[0]?' selected':''}>${o[1]}</option>`).join('')+'</select></td>'}h+=`<td><b>${t}</b></td></tr>`});
+return h+'</table></div><small>Buổi = 0.5 · Ngày = 1 · Tăng ca (TC) = 1.5 công. Tuần mới luôn trống; chốt tuần xong vẫn sửa được công.</small>'}
+function vSet(){let T={g:0,s:0,d:0,u:0,n:0};let h=weekNav()+'<div class="sc"><table id="st"><tr><th>Nhân viên</th><th>Công</th><th>Lương ngày</th><th>Lương gốc</th><th>Phụ thu</th><th>Nợ lương</th><th>Ứng</th><th>Thực nhận</th><th>Đã chi</th></tr>';
+S.emps.forEach(e=>{const r=row(e,wk);T.g+=r.gross;T.s+=r.sur;T.d+=r.debt;T.u+=r.ung;T.n+=r.net;
+h+=`<tr><td><b>${esc(e.name)}</b></td><td>${r.work}</td><td>${fmt(e.wage)}</td><td>${fmt(r.gross)}</td><td><input type="number"${ro()} value="${r.sur}" onchange="A.sur('${e.id}',this.value)"></td><td>${fmt(r.debt)}</td><td>${fmt(r.ung)}</td><td><b>${fmt(r.net)}</b></td><td><input type="checkbox"${ro()}${r.paid?' checked':''} onchange="A.paid('${e.id}',this.checked)"></td></tr>`});
+return h+`<tr class="tot"><td>Tổng</td><td></td><td></td><td>${fmt(T.g)}</td><td>${fmt(T.s)}</td><td>${fmt(T.d)}</td><td>${fmt(T.u)}</td><td>${fmt(T.n)}</td><td></td></tr></table></div>
+<div class="row"><button class="b" onclick="A.xls()">Xuất Excel (.xls)</button></div><small>Thực nhận = lương gốc + phụ thu + nợ lương − ứng. Tuần nào chưa tick “Đã chi” thì thực nhận tự chuyển thành nợ lương tuần kế tiếp (sổ chấm công tuần sau vẫn trống). Tick “Đã chi” sẽ xóa nợ.</small>`}
+function vEmp(){let h=`<div class="card"${canEd()?'':' hidden'}><h3>Thêm nhân viên</h3><div class="row"><input id="ec" placeholder="Mã NV"><input id="en" placeholder="Họ tên"><input id="er" placeholder="Vai trò"><input id="ew" type="number" placeholder="Lương ngày"><button class="b" onclick="A.addEmp()">Thêm</button></div></div><div class="sc"><table><tr><th>Mã</th><th>Họ tên</th><th>Vai trò</th><th>Lương ngày</th><th></th></tr>`;
+S.emps.forEach(e=>{h+=`<tr>`+['code','name','role','wage'].map(f=>`<td><input${ro()} ${f==='wage'?'type="number" ':''}value="${esc(e[f])}" onchange="A.emp('${e.id}','${f}',this.value)"></td>`).join('')+`<td>${canEd()?`<button class="b g" onclick="A.del('emp','${e.id}')">${pend==='emp'+e.id?'Chắc chắn?':'Xóa'}</button>`:''}</td></tr>`});return h+'</table></div>'}
+function vLed(){const opt=S.emps.map(e=>`<option value="${e.id}">${esc(e.name)}</option>`).join(''),nm=id=>esc((S.emps.find(e=>e.id===id)||{name:'(đã xóa)'}).name);
+let h=`<div class="card"${canEd()?'':' hidden'}><h3>Ghi ứng / nợ / hoàn ứng</h3><div class="row"><select id="le">${opt}</select><input id="ld" type="date" value="${today}"><select id="lt"><option value="ung">Ứng lương</option><option value="no">Nợ lương</option><option value="hoan">Hoàn ứng</option></select><input id="la" type="number" placeholder="Số tiền"><input id="ln" placeholder="Ghi chú"><button class="b" onclick="A.addLed()">Thêm</button></div></div>
+<h3>Nợ lương chuyển tuần (tự động)</h3><div class="sc"><table><tr><th>Nhân viên</th><th>Từ tuần</th><th>Số tiền chuyển</th><th>Sang tuần</th></tr>`;
+S.emps.forEach(e=>{const o=calc(e,curWk);for(const w in o)if(!o[w].paid&&o[w].net!==0&&w<curWk)h+=`<tr><td>${nm(e.id)}</td><td>${fd(w)}–${fd(add(w,6))}</td><td class="${o[w].net>0?'neg':'pos'}">${fmt(o[w].net)}</td><td>${fd(add(w,7))}</td></tr>`});
+h+='</table></div><h3>Lịch sử chi tiết</h3><div class="sc"><table><tr><th>Ngày</th><th>Nhân viên</th><th>Loại</th><th>Số tiền</th><th>Ghi chú</th><th></th></tr>';
+S.led.slice().sort((a,b)=>b.date.localeCompare(a.date)).forEach(l=>{h+=`<tr><td>${l.date}</td><td>${nm(l.emp)}</td><td>${{ung:'Ứng',no:'Nợ',hoan:'Hoàn ứng'}[l.type]}</td><td>${fmt(l.amt)}</td><td>${esc(l.note)}</td><td>${canEd()?`<button class="b g" onclick="A.del('led','${l.id}')">${pend==='led'+l.id?'Chắc chắn?':'Xóa'}</button>`:''}</td></tr>`});return h+'</table></div>'}
+function vFin(){let t=0,c=0;S.fin.forEach(f=>f.type==='thu'?t+=f.amt:c+=f.amt);
+let h=`<div class="card"${canEd()?'':' hidden'}><h3>Thu chi phụ kiện / vật tư</h3><div class="row"><select id="ft"><option value="chi">Chi</option><option value="thu">Thu</option></select><input id="fd" type="date" value="${today}"><input id="fg" placeholder="Nhóm (phụ kiện, ván...)"><input id="fx" placeholder="Nội dung"><input id="fa" type="number" placeholder="Số tiền"><input id="fn" placeholder="Ghi chú"><button class="b" onclick="A.addFin()">Thêm</button></div></div>
+<div class="card">Thu: <b class="pos">${fmt(t)}</b> · Chi: <b class="neg">${fmt(c)}</b> · Chênh lệch: <b>${fmt(t-c)}</b></div><div class="sc"><table><tr><th>Ngày</th><th>Loại</th><th>Nhóm</th><th>Nội dung</th><th>Số tiền</th><th>Ghi chú</th><th></th></tr>`;
+S.fin.slice().sort((a,b)=>b.date.localeCompare(a.date)).forEach(f=>{h+=`<tr><td>${f.date}</td><td>${f.type==='thu'?'Thu':'Chi'}</td><td>${esc(f.grp)}</td><td>${esc(f.desc)}</td><td>${fmt(f.amt)}</td><td>${esc(f.note)}</td><td>${canEd()?`<button class="b g" onclick="A.del('fin','${f.id}')">${pend==='fin'+f.id?'Chắc chắn?':'Xóa'}</button>`:''}</td></tr>`});return h+'</table></div>'}
+function vUsr(){let h=(isAdm()?`<div class="card"><h3>Thêm tài khoản</h3><div class="row"><input id="nu" placeholder="Username"><input id="np" type="password" placeholder="Mật khẩu"><select id="nr"><option value="viewer">Chỉ xem</option><option value="manager">Quản lý (xem + sửa)</option><option value="admin">Quản trị</option></select><button class="b" onclick="A.addUsr()">Tạo</button></div></div>`:'')+'<div class="sc"><table><tr><th>Username</th><th>Mật khẩu mới</th><th>Quyền</th><th></th></tr>';
+S.users.filter(u=>isAdm()||u.id===me.id).forEach(u=>{h+=`<tr><td><input value="${esc(u.u)}" onchange="A.uname('${u.id}',this.value)"></td><td><input type="password" placeholder="để trống = giữ nguyên" onchange="A.pw('${u.id}',this.value)"></td><td>${isAdm()&&u.id!==me.id?`<select onchange="A.urole('${u.id}',this.value)">`+[['viewer','Chỉ xem'],['manager','Quản lý'],['admin','Quản trị']].map(o=>`<option value="${o[0]}"${u.role===o[0]?' selected':''}>${o[1]}</option>`).join('')+'</select>':{viewer:'Chỉ xem',manager:'Quản lý',admin:'Quản trị'}[u.role]}</td><td>${isAdm()&&u.id!==me.id?`<button class="b g" onclick="A.del('usr','${u.id}')">${pend==='usr'+u.id?'Chắc chắn?':'Xóa'}</button>`:''}</td></tr>`});
+return h+`</table></div>${isAdm()?'<div class="card">Đổi logo: <input type="file" accept="image/*" onchange="A.logo(this)"></div>':''}`}
+function render(){const el=document.getElementById('app');
+if(!ready){el.innerHTML='<div class="c">Đang tải dữ liệu…</div>';return}
+if(!S.users.length){el.innerHTML=`<div class="c card"><h3>Thiết lập quản trị viên</h3><p>Tạo tài khoản admin đầu tiên (mặc định lizdecor).</p><input id="lu" value="lizdecor"><input id="lp" type="password" placeholder="Mật khẩu (≥4 ký tự)"><button class="b" onclick="A.setup()">Tạo & vào</button><p class="neg">${esc(err)}</p></div>`;return}
+if(!me){el.innerHTML=`<div class="c card"><div style="text-align:center">${logoH()}</div><h3>Đăng nhập</h3><input id="lu" placeholder="Username" autocomplete="username"><input id="lp" type="password" placeholder="Mật khẩu" autocomplete="current-password" onkeydown="if(event.key==='Enter')A.login()"><button class="b" onclick="A.login()">Đăng nhập</button><p class="neg">${esc(err)}</p>${dbDoc?'':'<small>Chưa kết nối cơ sở dữ liệu online – chỉ lưu trên máy này.</small>'}</div>`;return}
+const T=[['att','Chấm công',vAtt],['set','Quyết toán',vSet],['emp','Nhân viên',vEmp],['led','Ứng/Nợ',vLed],['fin','Thu chi',vFin],['usr','Tài khoản',vUsr]];
+el.innerHTML=`<header>${logoH()}<span class="sp"></span><small>${esc(me.u)} · ${{admin:'Quản trị',manager:'Quản lý',viewer:'Chỉ xem'}[me.role]}</small><button class="b" onclick="A.out()">Thoát</button></header><main>${T.find(x=>x[0]===tab)[2]()}</main><nav>${T.map(x=>`<button class="${tab===x[0]?'on':''}" onclick="A.tab('${x[0]}')">${x[1]}</button>`).join('')}</nav>`}
+const LOGO='data:image/jpeg;base64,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';
+const logoH=()=>{const s=S.logo&&S.logo.startsWith('data:image/')?S.logo:LOGO;return `<img src="${esc(s)}" alt="Liz Decor" style="background:#000;border-radius:6px">`};
+/* ---- khởi động: kết nối db ---- */
+render();
+(async()=>{let to=setTimeout(()=>{ready=true;resume();render()},1500);
+try{const db=await claude.use('db');dl=await claude.use('downloads');if(db){dbDoc=db.doc('ws/main');
+dbDoc.onSnapshot(s=>{clearTimeout(to);if(s.exists){const j=s.data().j;if(j&&j!==JSON.stringify(S))try{S=Object.assign({users:[],emps:[],att:{},adj:{},paid:{},led:[],fin:[],logo:''},JSON.parse(j))}catch(e){}}
+else if(S.users.length)save();ready=true;resume();if(!document.activeElement||document.activeElement===document.body)render()},()=>{ready=true;render()})}}catch(e){}
+})();
+function resume(){if(!me){try{const id=localStorage.getItem('cw_me');me=S.users.find(u=>u.id===id)||null}catch(e){}}else me=S.users.find(u=>u.id===me.id)||null}
+</script></body></html>
